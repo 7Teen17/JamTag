@@ -28,7 +28,6 @@ import { scheduleOnRN } from "react-native-worklets";
 import ColorPicker, {
   ColorFormatsObject,
   HueSlider,
-  OpacitySlider,
   Panel1,
   Preview,
   Swatches,
@@ -188,7 +187,6 @@ export default function LibraryScreen() {
               <Preview hideInitialColor />
               <Panel1 />
               <HueSlider />
-              <OpacitySlider />
               <Swatches colors={tagColors} />
             </ColorPicker>
             <TextInput
