@@ -22,9 +22,9 @@ import { useSongTags } from "../hooks/useSongTags";
 import { DEFAULT_TRACK, MusicTrack } from "../services/music/types";
 import Divider from "./Divider";
 import HorizontalSongItem from "./HorizontalSongItem";
+import SearchBar from "./SearchBar";
 import { ThemedText } from "./default/themed-text";
 import Tag from "./tag";
-import SearchBar from "./SearchBar";
 
 type BottomSheetContextValue = {
   openSheet: (track: MusicTrack) => void;
@@ -152,7 +152,7 @@ export default function BottomSheetProvider({ children }: PropsWithChildren) {
               {tagSearch.trim() && suggestions.length === 0 && (
                 <Tag
                   type="large"
-                  value={`Create tag '${tagSearch}'`}
+                  value={`Click to create '${tagSearch}'`}
                   addable
                   onPress={() => {
                     const tag = createTag(tagSearch);

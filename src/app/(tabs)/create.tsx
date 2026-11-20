@@ -1,8 +1,8 @@
 import { ThemedText } from "@/src/components/default/themed-text";
 import Divider from "@/src/components/Divider";
 import HorizontalSongItem from "@/src/components/HorizontalSongItem";
-import Tag from "@/src/components/tag";
 import SearchBar from "@/src/components/SearchBar";
+import Tag from "@/src/components/tag";
 import TagFilterHelpModal, {
   HIDE_FILTER_HELP_KEY,
 } from "@/src/components/TagFilterHelpModal";
@@ -30,7 +30,7 @@ export default function CreateScreen() {
   const [selectedTags, setSelectedTags] = useState<SongTag[]>([]);
   const [anyOfTags, setAnyOfTags] = useState<SongTag[]>([]);
   const [excludedTags, setExcludedTags] = useState<SongTag[]>([]);
-  const [tagMode, setTagMode] = useState<"all" | "any" | "none">("all");
+  const [tagMode, setTagMode] = useState<"all" | "any" | "none">("any");
   const [allTags, setAllTags] = useState<SongTag[]>([]);
   const { musicService, refresh } = useSpotifyAuth();
   const [isExporting, setIsExporting] = useState(false);

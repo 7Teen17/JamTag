@@ -135,7 +135,6 @@ export function SpotifyAuthProvider({ children }: { children: ReactNode }) {
       }),
     [],
   );
-
   const [request, , promptAsync] = useAuthRequest(
     {
       clientId: spotifyClientId ?? "",
@@ -295,7 +294,11 @@ export function SpotifyAuthProvider({ children }: { children: ReactNode }) {
     const sharedValue = {
       isSigningIn,
       canSignIn: Boolean(
-        spotifyClientId && request && !isRestoringAuth && !isSigningIn && !signedIn,
+        spotifyClientId &&
+        request &&
+        !isRestoringAuth &&
+        !isSigningIn &&
+        !signedIn,
       ),
       refresh: refreshIfNeeded,
       signIn,

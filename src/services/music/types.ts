@@ -30,7 +30,6 @@ export const DEFAULT_TRACK: MusicTrack = {
   providerTrackId: "",
   title: "None",
   artist: "None",
-  artworkUrl: require("@/assets/images/no_album_cover.png"),
   isExplicit: false,
 };
 
