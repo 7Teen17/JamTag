@@ -225,7 +225,7 @@ export default function LibraryScreen() {
                 }}
                 type="subtitle"
               >
-                Apply
+                {isNewTag ? "Create" : "Apply"}
               </ThemedText>
             </TouchableOpacity>
           </Animated.View>

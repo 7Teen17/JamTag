@@ -11,7 +11,6 @@ import { useSpotifyAuth } from "@/src/hooks/auth/useSpotifyAuth";
 import type { SongTag } from "@/src/services/music/types";
 import { useFocusEffect } from "expo-router";
 import Storage from "expo-sqlite/kv-store";
-import { Info } from "lucide-react-native";
 import { useCallback, useRef, useState } from "react";
 import {
   Alert,
@@ -175,6 +174,7 @@ export default function CreateScreen() {
         }}
         placeholder="Search Tags"
       />
+      {/*
       <TouchableOpacity
         style={styles.filterHelpButton}
         accessibilityRole="button"
@@ -186,6 +186,7 @@ export default function CreateScreen() {
       >
         <Info size={20} color="#ECEDEE" />
       </TouchableOpacity>
+      */}
       <TagRow
         title="Include"
         tags={anyOfTags}
@@ -205,7 +206,6 @@ export default function CreateScreen() {
         onTagPress={toggleExcludedTag}
       />
       <Divider />
-
       {/*More Tags Section */}
       <View style={styles.moreTagsHeader}>
         <ThemedText style={styles.sectionNameText} type="bigText">
@@ -311,11 +311,7 @@ export default function CreateScreen() {
         onPress={listen}
       >
         <ThemedText
-          style={{
-            flex: 1,
-            textAlign: "center",
-            textAlignVertical: "center",
-          }}
+          style={{ textAlign: "center" }}
           type="subtitle"
         >
           {isExporting ? "Preparing Jam…" : "Listen"}
@@ -410,10 +406,7 @@ const styles = StyleSheet.create({
     marginHorizontal: 10,
   },
   createButton: {
-    position: "absolute",
-    bottom: 10,
-    left: 10,
-    right: 10,
+    margin: 10,
     padding: 10,
     borderRadius: 10,
     backgroundColor: "#3FA46B",
