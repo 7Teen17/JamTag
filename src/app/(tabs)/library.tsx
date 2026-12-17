@@ -193,7 +193,8 @@ export default function LibraryScreen() {
               style={styles.tagInput}
               value={currentName}
               onChangeText={setCurrentName}
-              defaultValue="Enter Name..."
+              placeholder="Enter Name..."
+              placeholderTextColor="#7a7a7a"
             />
             {currentTag && !isNewTag && (
               <TouchableOpacity
