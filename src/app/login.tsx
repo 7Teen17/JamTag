@@ -1,11 +1,23 @@
 import { Image } from "expo-image";
 import { Alert, StyleSheet, TouchableHighlight, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ThemedText } from "../components/default/themed-text";
+import Tag from "../components/tag";
 import { useSpotifyAuth } from "../hooks/auth/useSpotifyAuth";
 
+// Decorative examples of the kind of tags users make.
+const SAMPLE_TAGS = [
+  { name: "late night", color: "#9333EA" },
+  { name: "driving", color: "#2563EB" },
+  { name: "workout", color: "#DC2626" },
+  { name: "mellow", color: "#16A34A" },
+  { name: "acoustic", color: "#EA580C" },
+  { name: "summer", color: "#0891B2" },
+];
+
 export default function LoginScreen() {
-  const { isSigningIn, signIn, canSignIn, status, musicService } =
-    useSpotifyAuth();
+  const { isSigningIn, signIn, canSignIn } = useSpotifyAuth();
+  const { bottom } = useSafeAreaInsets();
 
   const handleSpotifyPress = async () => {
     if (!canSignIn) {
@@ -24,68 +36,94 @@ export default function LoginScreen() {
   };
 
   return (
-    <View style={styles.container}>
-      <ThemedText type="title" style={styles.title}>
-        JamTag
-      </ThemedText>
-      <View style={styles.content}>
-        <ThemedText style={styles.subtitle}>
-          Connect your account to start tagging
+    <View style={[styles.container, { paddingBottom: bottom + 16 }]}>
+      <View style={styles.hero}>
+        <ThemedText type="title" style={styles.title}>
+          JamTag
         </ThemedText>
-        <TouchableHighlight
-          disabled={!canSignIn}
-          accessibilityState={{ disabled: !canSignIn, busy: isSigningIn }}
-          onPress={handleSpotifyPress}
-          style={[styles.spotifyButton, !canSignIn && styles.disabledButton]}
+        <ThemedText style={styles.tagline}>
+          Tag songs once, build playlists forever.
+        </ThemedText>
+        <View
+          style={styles.sampleTags}
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
         >
-          <View style={styles.buttonContent}>
-            <ThemedText type="defaultSemiBold">Login with </ThemedText>
-            <Image
-              source={require("@/assets/images/Spotify_White_WText.svg")}
-              style={styles.spotifyLogo}
-              contentFit="contain"
+          {SAMPLE_TAGS.map((tag) => (
+            <Tag
+              key={tag.name}
+              value={tag.name}
+              color={tag.color}
+              type="large"
             />
-          </View>
-        </TouchableHighlight>
+          ))}
+        </View>
       </View>
+
+      <ThemedText type="smallText" style={styles.note}>
+        JamTag sees what&apos;s playing and makes one private playlist.
+      </ThemedText>
+      <TouchableHighlight
+        disabled={!canSignIn}
+        accessibilityRole="button"
+        accessibilityLabel="Log in with Spotify"
+        accessibilityState={{ disabled: !canSignIn, busy: isSigningIn }}
+        onPress={handleSpotifyPress}
+        underlayColor="#17a347"
+        style={[styles.spotifyButton, !canSignIn && styles.disabledButton]}
+      >
+        <View style={styles.buttonContent}>
+          <ThemedText type="subtitle">Log in with</ThemedText>
+          <Image
+            source={require("@/assets/images/Spotify_White_WText.svg")}
+            style={styles.spotifyLogo}
+            contentFit="contain"
+          />
+        </View>
+      </TouchableHighlight>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   container: {
+    flex: 1,
+    paddingHorizontal: 20,
+  },
+  hero: {
+    flex: 1,
     alignItems: "center",
     justifyContent: "center",
-    width: "100%",
-    height: "100%",
   },
   title: {
-    position: "absolute",
-    top: 150,
     fontSize: 50,
+    lineHeight: 60,
   },
-  content: {
-    width: "75%",
-    height: 300,
-    alignItems: "center",
-    display: "flex",
+  tagline: {
+    fontFamily: "UrbanistRegular",
+    fontSize: 18,
+    color: "#B2B2B2",
+    textAlign: "center",
+    marginTop: 4,
+  },
+  sampleTags: {
+    flexDirection: "row",
+    flexWrap: "wrap",
     justifyContent: "center",
+    gap: 8,
+    maxWidth: 320,
+    marginTop: 32,
   },
-  subtitle: {
-    fontFamily: "UrbanistRegular",
-    fontSize: 16,
-  },
-  spotifyText: {
-    fontFamily: "UrbanistRegular",
-    color: "white",
-    fontSize: 20,
+  note: {
+    textAlign: "center",
+    marginBottom: 12,
+    paddingHorizontal: 10,
   },
   spotifyButton: {
     backgroundColor: "#1bbc53",
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    borderRadius: 10,
-    marginTop: 18,
+    borderRadius: 12,
+    minHeight: 56,
+    justifyContent: "center",
   },
   disabledButton: {
     opacity: 0.6,
@@ -93,7 +131,8 @@ const styles = StyleSheet.create({
   buttonContent: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 6,
+    justifyContent: "center",
+    gap: 8,
   },
   spotifyLogo: {
     width: 90,
