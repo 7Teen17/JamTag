@@ -1,5 +1,12 @@
 import { useEffect, useState } from "react";
-import { Image, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import {
+  AppState,
+  Image,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+} from "react-native";
 import { useSpotifyAuth } from "../hooks/auth/useSpotifyAuth";
 import { useSongTags } from "../hooks/useSongTags";
 import type { PlaybackState } from "../services/music/types";
@@ -47,8 +54,11 @@ export default function NowPlayingCard() {
     const service = musicService;
     let timeoutId: ReturnType<typeof setTimeout> | undefined;
     let isActive = true;
+    let latestRequest = 0;
 
     async function loadPlayback() {
+      clearTimeout(timeoutId);
+      const request = ++latestRequest;
       let playback: PlaybackState | null = null;
 
       try {
@@ -57,7 +67,8 @@ export default function NowPlayingCard() {
         console.warn("Failed to load current playback.", error);
       }
 
-      if (!isActive) {
+      // Ignore stale results when a newer check started meanwhile.
+      if (!isActive || request !== latestRequest) {
         return;
       }
 
@@ -71,11 +82,15 @@ export default function NowPlayingCard() {
 
     loadPlayback();
 
+    // Check right away when returning to the app, e.g. after starting a song in Spotify.
+    const subscription = AppState.addEventListener("change", (state) => {
+      if (state === "active") loadPlayback();
+    });
+
     return () => {
       isActive = false;
-      if (timeoutId) {
-        clearTimeout(timeoutId);
-      }
+      clearTimeout(timeoutId);
+      subscription.remove();
     };
   }, [status, musicService]);
 
@@ -90,57 +105,73 @@ export default function NowPlayingCard() {
         Now Playing
       </ThemedText>
       <View style={styles.content}>
-        <View style={styles.songInfo}>
-          <ThemedText type="title" numberOfLines={1} ellipsizeMode="tail">
-            {playback ? playback.track.title : "None"}
-          </ThemedText>
-          <View style={styles.artistRow}>
-            <ThemedText
-              type="default"
-              style={styles.artistText}
-              numberOfLines={1}
-              ellipsizeMode="tail"
-            >
-              {playback ? playback.track.artist : "None"}
+        <View style={[styles.songInfo, !playback && styles.songInfoEmpty]}>
+          <View style={styles.textBlock}>
+            <ThemedText type="title" numberOfLines={1} ellipsizeMode="tail">
+              {playback ? playback.track.title : "Nothing Playing"}
             </ThemedText>
-            {playback?.track.isExplicit && (
-              <Tag type="explicit" value="E"></Tag>
-            )}
-          </View>
-          <View
-            style={styles.tagRow}
-            onLayout={(event) => setTagRowWidth(event.nativeEvent.layout.width)}
-          >
-            {tags.slice(0, visibleTagCount).map((tag) => (
-              <Tag key={tag.id} value={tag.name} color={tag.color} truncate />
-            ))}
-            {tagRowWidth > 0 && visibleTagCount < tags.length && (
+            {playback ? (
+              <View style={styles.artistRow}>
+                <ThemedText
+                  type="default"
+                  style={styles.artistText}
+                  numberOfLines={1}
+                  ellipsizeMode="tail"
+                >
+                  {playback.track.artist}
+                </ThemedText>
+                {playback.track.isExplicit && (
+                  <Tag type="explicit" value="E"></Tag>
+                )}
+              </View>
+            ) : (
               <ThemedText
                 type="smallText"
-                numberOfLines={1}
-                style={{ flexShrink: 0 }}
+                style={styles.emptyHint}
+                numberOfLines={2}
               >
-                +{tags.length - visibleTagCount}
+                Currently playing song will show here
               </ThemedText>
             )}
+            {tags.length > 0 && (
+              <View
+                style={styles.tagRow}
+                onLayout={(event) =>
+                  setTagRowWidth(event.nativeEvent.layout.width)
+                }
+              >
+                {tags.slice(0, visibleTagCount).map((tag) => (
+                  <Tag
+                    key={tag.id}
+                    value={tag.name}
+                    color={tag.color}
+                    truncate
+                  />
+                ))}
+                {tagRowWidth > 0 && visibleTagCount < tags.length && (
+                  <ThemedText
+                    type="smallText"
+                    numberOfLines={1}
+                    style={{ flexShrink: 0 }}
+                  >
+                    +{tags.length - visibleTagCount}
+                  </ThemedText>
+                )}
+              </View>
+            )}
           </View>
-          <TouchableOpacity
-            style={[styles.tagButton, !playback && styles.tagButtonDisabled]}
-            onPress={(event) => {
-              if (playback) {
-                openSheet(playback.track);
-              }
-            }}
-            activeOpacity={0.5}
-            disabled={!playback}
-            accessibilityState={{ disabled: !playback }}
-          >
-            <View style={styles.tagButtonContent}>
-              <Text style={styles.tagButtonText}>
-                {playback ? "Tag This Song" : "No Song Playing"}
-              </Text>
-            </View>
-          </TouchableOpacity>
+          {playback && (
+            <TouchableOpacity
+              style={styles.tagButton}
+              onPress={() => openSheet(playback.track)}
+              activeOpacity={0.5}
+              accessibilityRole="button"
+            >
+              <View style={styles.tagButtonContent}>
+                <Text style={styles.tagButtonText}>Tag This Song</Text>
+              </View>
+            </TouchableOpacity>
+          )}
         </View>
         <View style={styles.imageContainer}>
           <Image
@@ -184,6 +215,10 @@ const styles = StyleSheet.create({
     alignItems: "flex-end",
     paddingTop: 15,
   },
+  // Nothing playing: no button below, so center against the whole card.
+  songInfoEmpty: {
+    paddingTop: 0,
+  },
   artistRow: {
     alignItems: "center",
     flexDirection: "row",
@@ -211,8 +246,16 @@ const styles = StyleSheet.create({
     borderRadius: 15,
     marginTop: "auto",
   },
-  tagButtonDisabled: {
-    opacity: 0.5,
+  textBlock: {
+    flex: 1,
+    // Center the text in the space above the button, splitting any spare room.
+    justifyContent: "center",
+    alignSelf: "stretch",
+    alignItems: "flex-end",
+  },
+  emptyHint: {
+    textAlign: "right",
+    marginTop: 2,
   },
   tagButtonContent: {
     flex: 1,
