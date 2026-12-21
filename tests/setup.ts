@@ -4,14 +4,18 @@
 
 // Runs the app's SQL on a real in-memory SQLite database, exposing the
 // subset of the expo-sqlite sync API that src/db/db.ts uses.
+// Reopening the same name returns the same database, as on a phone, so a test
+// can set up an old-style database before src/db/db.ts migrates it.
 jest.mock("expo-sqlite", () => {
   const Database = require("better-sqlite3");
+  const databases = new Map<string, unknown>();
 
   return {
-    openDatabaseSync: () => {
+    openDatabaseSync: (name: string) => {
+      if (databases.has(name)) return databases.get(name);
       const db = new Database(":memory:");
 
-      return {
+      const wrapper = {
         execSync: (sql: string) => db.exec(sql),
         getAllSync: (sql: string, params: unknown[] = []) =>
           db.prepare(sql).all(params),
@@ -27,6 +31,8 @@ jest.mock("expo-sqlite", () => {
         },
         withTransactionSync: (task: () => void) => db.transaction(task)(),
       };
+      databases.set(name, wrapper);
+      return wrapper;
     },
   };
 });

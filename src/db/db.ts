@@ -1,16 +1,29 @@
 import * as SecureStore from "expo-secure-store";
 import * as SQLite from "expo-sqlite";
-import type { MusicTrack, SongTag } from "../services/music/types";
+import type { MusicTrack, SongTag, TagSummary } from "../services/music/types";
 
 const db = SQLite.openDatabaseSync("music.db");
 
+// Swatches in the tag edit sheet, in rainbow order. New tags without a chosen
+// color also get a random one from here.
 export const tagColors = [
   "#DC2626",
-  "#2563EB",
-  "#16A34A",
-  "#9333EA",
   "#EA580C",
+  "#CA8A04",
+  "#16A34A",
+  "#0D9488",
+  "#0891B2",
+  "#2563EB",
+  "#4F46E5",
+  "#9333EA",
+  "#DB2777",
 ];
+
+export function randomTagColor() {
+  return tagColors[Math.floor(Math.random() * tagColors.length)];
+}
+
+const TAG_ARTWORK_LIMIT = 4;
 
 const songTagSnapshots = new Map<string, SongTag[]>();
 const songTagListeners = new Map<string, Set<() => void>>();
@@ -18,8 +31,64 @@ const recentlyTaggedSnapshots = new Map<number, string[]>();
 const recentlyTaggedListeners = new Set<() => void>();
 const songsByTagSnapshots = new Map<number, MusicTrack[]>();
 const songsByTagListeners = new Map<number, Set<() => void>>();
+let tagSummariesSnapshot: TagSummary[] | null = null;
+const tagSummariesListeners = new Set<() => void>();
 
 const MANAGED_PLAYLIST_KEY = "MANAGED_PLAYLIST";
+
+export function subscribeTagSummaries(listener: () => void) {
+  tagSummariesListeners.add(listener);
+  return () => {
+    tagSummariesListeners.delete(listener);
+  };
+}
+
+export function getTagSummariesSnapshot() {
+  tagSummariesSnapshot ??= getTagSummaries();
+  return tagSummariesSnapshot;
+}
+
+function notifyTagSummariesChanged() {
+  tagSummariesSnapshot = null;
+  tagSummariesListeners.forEach((listener) => listener());
+}
+
+/**
+ * Every tag with its song count, when it was last used, and up to four
+ * distinct album covers from its most recently tagged songs. Sorted by name.
+ */
+export function getTagSummaries(): TagSummary[] {
+  const tags = db.getAllSync<
+    SongTag & { songCount: number; lastUsedAt: number | null }
+  >(
+    `SELECT t.id, t.name, t.color, t.last_used_at AS lastUsedAt,
+       COUNT(st.song_id) AS songCount
+     FROM tags AS t
+     LEFT JOIN song_tags AS st ON st.tag_id = t.id
+     GROUP BY t.id
+     ORDER BY t.name`,
+  );
+  const covers = db.getAllSync<{ tagId: number; url: string }>(
+    `SELECT st.tag_id AS tagId, s.artwork_url AS url
+     FROM song_tags AS st
+     JOIN songs AS s ON s.id = st.song_id
+     WHERE s.artwork_url IS NOT NULL
+     ORDER BY s.last_tagged_at DESC, s.id ASC`,
+  );
+
+  const artworkByTag = new Map<number, string[]>();
+  for (const { tagId, url } of covers) {
+    const urls = artworkByTag.get(tagId) ?? [];
+    // Songs from the same album share a cover, so skip repeats.
+    if (urls.length < TAG_ARTWORK_LIMIT && !urls.includes(url)) urls.push(url);
+    artworkByTag.set(tagId, urls);
+  }
+
+  return tags.map((tag) => ({
+    ...tag,
+    artworkUrls: artworkByTag.get(tag.id) ?? [],
+  }));
+}
 
 export function subscribeRecentlyTagged(listener: () => void) {
   recentlyTaggedListeners.add(listener);
@@ -109,37 +178,87 @@ function notifySongTagsChanged(songId: string) {
   songTagListeners.get(songId)?.forEach((listener) => listener());
 }
 
+function hasColumn(table: string, column: string) {
+  return db
+    .getAllSync<{ name: string }>(`PRAGMA table_info(${table})`)
+    .some((info) => info.name === column);
+}
+
+/**
+ * Each entry upgrades the database by one version, in order; the database's
+ * version is stored in `PRAGMA user_version`. Once a migration has shipped to
+ * anyone's phone, never edit it: add a new entry to the end instead.
+ */
+const MIGRATIONS: (() => void)[] = [
+  // 1: The original schema. IF NOT EXISTS makes this a no-op on phones that
+  // created these tables before migrations existed (also version 0).
+  () =>
+    db.execSync(`
+      CREATE TABLE IF NOT EXISTS songs (
+        id TEXT PRIMARY KEY,
+        provider TEXT NOT NULL,
+        title TEXT NOT NULL,
+        artist TEXT,
+        album TEXT,
+        artwork_url TEXT,
+        durationMs INTEGER,
+        isrc TEXT,
+        is_explicit INTEGER NOT NULL DEFAULT 0,
+        last_tagged_at INTEGER
+      );
+
+      CREATE TABLE IF NOT EXISTS tags (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL UNIQUE,
+        color TEXT NOT NULL DEFAULT '#079f38'
+      );
+
+      CREATE TABLE IF NOT EXISTS song_tags (
+        song_id TEXT NOT NULL,
+        tag_id INTEGER NOT NULL,
+        PRIMARY KEY (song_id, tag_id),
+        FOREIGN KEY (song_id) REFERENCES songs(id) ON DELETE CASCADE,
+        FOREIGN KEY (tag_id) REFERENCES tags(id) ON DELETE CASCADE
+      );
+    `),
+
+  // 2: When each tag was last used, filled in from its most recently tagged
+  // song. Phones that ran pre-migration builds of this change may already
+  // have the column.
+  () => {
+    if (!hasColumn("tags", "last_used_at")) {
+      db.execSync("ALTER TABLE tags ADD COLUMN last_used_at INTEGER");
+    }
+    db.execSync(`
+      UPDATE tags SET last_used_at = (
+        SELECT MAX(s.last_tagged_at)
+        FROM song_tags AS st
+        JOIN songs AS s ON s.id = st.song_id
+        WHERE st.tag_id = tags.id
+      )
+      WHERE last_used_at IS NULL
+    `);
+  },
+];
+
+export const DB_VERSION = MIGRATIONS.length;
+
+/** Brings the database up to the latest version. Safe to run on every launch. */
 export function setupDB() {
-  db.execSync(`
-    PRAGMA foreign_keys = ON;
+  // Has no effect inside a transaction, so it runs first.
+  db.execSync("PRAGMA foreign_keys = ON");
+  const version =
+    db.getFirstSync<{ user_version: number }>("PRAGMA user_version")
+      ?.user_version ?? 0;
 
-    CREATE TABLE IF NOT EXISTS songs (
-      id TEXT PRIMARY KEY,
-      provider TEXT NOT NULL,
-      title TEXT NOT NULL,
-      artist TEXT,
-      album TEXT,
-      artwork_url TEXT,
-      durationMs INTEGER,
-      isrc TEXT,
-      is_explicit INTEGER NOT NULL DEFAULT 0,
-      last_tagged_at INTEGER
-    );
-
-    CREATE TABLE IF NOT EXISTS tags (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      name TEXT NOT NULL UNIQUE,
-      color TEXT NOT NULL DEFAULT '#079f38'
-    );
-
-    CREATE TABLE IF NOT EXISTS song_tags (
-      song_id TEXT NOT NULL,
-      tag_id INTEGER NOT NULL,
-      PRIMARY KEY (song_id, tag_id),
-      FOREIGN KEY (song_id) REFERENCES songs(id) ON DELETE CASCADE,
-      FOREIGN KEY (tag_id) REFERENCES tags(id) ON DELETE CASCADE
-    );
-  `);
+  for (let next = version; next < MIGRATIONS.length; next++) {
+    // One transaction per step: if a migration fails, the database stays at
+    // the last good version instead of half-upgraded.
+    db.withTransactionSync(() => {
+      MIGRATIONS[next]();
+      db.execSync(`PRAGMA user_version = ${next + 1}`);
+    });
+  }
 }
 
 export async function getManagedPlaylistId() {
@@ -248,16 +367,16 @@ export function createTag(name: string, color?: string): SongTag {
     return existingTag;
   }
 
-  const tagColor =
-    color ?? tagColors[Math.floor(Math.random() * tagColors.length)];
+  const tagColor = color ?? randomTagColor();
   if (!/^#[0-9a-f]{6}$/i.test(tagColor)) {
     throw new Error("Tag color must be a six-digit hex color.");
   }
   const insertResult = db.runSync(
-    "INSERT INTO tags (name, color) VALUES (?, ?)",
-    [normalizedName, tagColor],
+    "INSERT INTO tags (name, color, last_used_at) VALUES (?, ?, ?)",
+    [normalizedName, tagColor, Date.now()],
   );
   notifySongTagsChanged("");
+  notifyTagSummariesChanged();
   return {
     id: insertResult.lastInsertRowId,
     name: normalizedName,
@@ -283,6 +402,7 @@ export function deleteTag(tagId: SongTag["id"]) {
   notifySongTagsChanged("");
   songs.forEach(({ song_id }) => notifySongTagsChanged(song_id));
   if (songs.length > 0) notifyRecentlyTaggedChanged();
+  notifyTagSummariesChanged();
 }
 
 export function updateTag(tag: SongTag): void {
@@ -317,6 +437,7 @@ export function updateTag(tag: SongTag): void {
   );
   notifySongTagsChanged("");
   songs.forEach(({ song_id }) => notifySongTagsChanged(song_id));
+  notifyTagSummariesChanged();
 }
 
 export function setTag(
@@ -339,16 +460,19 @@ export function setTag(
     );
     changed = result.changes > 0;
     if (changed) {
+      const now = Date.now();
       db.runSync("UPDATE songs SET last_tagged_at = ? WHERE id = ?", [
-        Date.now(),
+        now,
         song.providerTrackId,
       ]);
+      db.runSync("UPDATE tags SET last_used_at = ? WHERE id = ?", [now, tagId]);
     }
   });
   if (changed) {
     notifySongTagsChanged(song.providerTrackId);
     notifyRecentlyTaggedChanged();
     notifySongsByTagChanged(tagId);
+    notifyTagSummariesChanged();
   }
 }
 

@@ -8,6 +8,14 @@ export type SongTag = {
   color: string;
 };
 
+export type TagSummary = SongTag & {
+  songCount: number;
+  /** Up to four distinct covers, most recently tagged first. */
+  artworkUrls: string[];
+  /** When the tag was created or last added to or removed from a song. */
+  lastUsedAt: number | null;
+};
+
 export type MusicTrack = {
   provider: MusicProviderId;
   providerTrackId: string;

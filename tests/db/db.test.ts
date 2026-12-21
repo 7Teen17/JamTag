@@ -17,7 +17,11 @@ describe("createTag", () => {
   it("trims and lowercases the name", () => {
     const tag = db.createTag("  Late Night  ", "#123abc");
 
-    expect(tag).toEqual({ id: expect.any(Number), name: "late night", color: "#123abc" });
+    expect(tag).toEqual({
+      id: expect.any(Number),
+      name: "late night",
+      color: "#123abc",
+    });
     expect(db.getAllTags()).toEqual([tag]);
   });
 
@@ -50,7 +54,9 @@ describe("updateTag", () => {
 
     db.updateTag({ id: tag.id, name: " Mellow ", color: "#222222" });
 
-    expect(db.getAllTags()).toEqual([{ id: tag.id, name: "mellow", color: "#222222" }]);
+    expect(db.getAllTags()).toEqual([
+      { id: tag.id, name: "mellow", color: "#222222" },
+    ]);
   });
 
   it("allows keeping the same name", () => {
@@ -63,17 +69,23 @@ describe("updateTag", () => {
     db.createTag("chill");
     const other = db.createTag("gym");
 
-    expect(() => db.updateTag({ ...other, name: "Chill" })).toThrow("already exists");
+    expect(() => db.updateTag({ ...other, name: "Chill" })).toThrow(
+      "already exists",
+    );
   });
 
   it("rejects an empty name, a bad color and a missing tag", () => {
     const tag = db.createTag("chill", "#111111");
 
-    expect(() => db.updateTag({ ...tag, name: " " })).toThrow("cannot be empty");
-    expect(() => db.updateTag({ ...tag, color: "blue" })).toThrow("six-digit hex");
-    expect(() => db.updateTag({ id: 999, name: "x", color: "#111111" })).toThrow(
-      "Tag no longer exists.",
+    expect(() => db.updateTag({ ...tag, name: " " })).toThrow(
+      "cannot be empty",
     );
+    expect(() => db.updateTag({ ...tag, color: "blue" })).toThrow(
+      "six-digit hex",
+    );
+    expect(() =>
+      db.updateTag({ id: 999, name: "x", color: "#111111" }),
+    ).toThrow("Tag no longer exists.");
   });
 });
 
@@ -85,7 +97,11 @@ describe("setTag", () => {
     db.setTag(song, tag.id, true);
 
     expect(db.getTagsFromSong(song)).toEqual([tag]);
-    expect(db.getCachedSong("a")).toMatchObject({ title: "Song a", isExplicit: true, isrc: "ISRC-A" });
+    expect(db.getCachedSong("a")).toMatchObject({
+      title: "Song a",
+      isExplicit: true,
+      isrc: "ISRC-A",
+    });
   });
 
   it("removes the link but keeps the cached song", () => {
@@ -125,17 +141,31 @@ describe("getSongsFromTags", () => {
     ["no filters: every tagged song", [], [], [], ["a", "b", "c", "d"]],
     ["required x", [() => x], [], [], ["a", "b"]],
     ["required x and y: songs with both", [() => x, () => y], [], [], ["a"]],
-    ["duplicate required ids count once", [() => x, () => x], [], [], ["a", "b"]],
+    [
+      "duplicate required ids count once",
+      [() => x, () => x],
+      [],
+      [],
+      ["a", "b"],
+    ],
     ["include y", [], [], [() => y], ["a", "c"]],
     ["include x or z", [], [], [() => x, () => z], ["a", "b", "c", "d"]],
     ["exclude z", [], [() => z], [], ["a", "b"]],
     ["required y, exclude z", [() => y], [() => z], [], ["a"]],
-    ["include x or z, exclude y", [], [() => y], [() => x, () => z], ["b", "d"]],
+    [
+      "include x or z, exclude y",
+      [],
+      [() => y],
+      [() => x, () => z],
+      ["b", "d"],
+    ],
     ["required x, include y or z", [() => x], [], [() => y, () => z], ["a"]],
   ])("%s", (_, required, excluded, anyOf, expected) => {
     const get = (fns: (() => number)[]) => fns.map((fn) => fn());
 
-    expect(ids(db.getSongsFromTags(get(required), get(excluded), get(anyOf)))).toEqual(expected);
+    expect(
+      ids(db.getSongsFromTags(get(required), get(excluded), get(anyOf))),
+    ).toEqual(expected);
   });
 
   it("returns isExplicit as a boolean", () => {
@@ -143,8 +173,12 @@ describe("getSongsFromTags", () => {
 
     const songs = db.getSongsFromTags([x]);
 
-    expect(songs.find((song) => song.providerTrackId === "f")?.isExplicit).toBe(true);
-    expect(songs.find((song) => song.providerTrackId === "b")?.isExplicit).toBe(false);
+    expect(songs.find((song) => song.providerTrackId === "f")?.isExplicit).toBe(
+      true,
+    );
+    expect(songs.find((song) => song.providerTrackId === "b")?.isExplicit).toBe(
+      false,
+    );
   });
 });
 
@@ -167,7 +201,9 @@ describe("getCachedSong", () => {
   it("falls back to a cached song with the same ISRC", () => {
     db.cacheSong(makeTrack("original", { isrc: "ISRC-1" }));
 
-    expect(db.getCachedSong("other-release", "ISRC-1")?.providerTrackId).toBe("original");
+    expect(db.getCachedSong("other-release", "ISRC-1")?.providerTrackId).toBe(
+      "original",
+    );
     expect(db.getCachedSong("other-release")).toBeNull();
     expect(db.getCachedSong("other-release", "ISRC-2")).toBeNull();
   });
@@ -197,6 +233,92 @@ describe("recently tagged", () => {
 
     expect(db.getRecentlyTaggedSnapshot().sort()).toEqual(["a", "c"]);
     expect(db.getRecentlyTaggedSnapshot(1)).toHaveLength(1);
+  });
+});
+
+describe("tag summaries", () => {
+  const summary = (name: string) =>
+    db.getTagSummariesSnapshot().find((tag) => tag.name === name)!;
+
+  it("counts songs per tag, including tags with none, sorted by name", () => {
+    const chill = db.createTag("chill");
+    db.createTag("empty");
+    const gym = db.createTag("gym");
+    db.setTag(makeTrack("a"), chill.id, true);
+    db.setTag(makeTrack("b"), chill.id, true);
+    db.setTag(makeTrack("a"), gym.id, true);
+
+    expect(
+      db
+        .getTagSummariesSnapshot()
+        .map(({ name, songCount }) => [name, songCount]),
+    ).toEqual([
+      ["chill", 2],
+      ["empty", 0],
+      ["gym", 1],
+    ]);
+  });
+
+  it("collects up to four distinct covers, most recently tagged first", () => {
+    const tag = db.createTag("chill");
+    const now = jest.spyOn(Date, "now");
+    ["a", "b", "c", "d", "e", "f"].forEach((id, i) => {
+      now.mockReturnValue(1000 + i);
+      // b shares a's cover, and f has none.
+      const artworkUrl =
+        id === "b" ? "cover-a" : id === "f" ? undefined : `cover-${id}`;
+      db.setTag(makeTrack(id, { artworkUrl }), tag.id, true);
+    });
+
+    expect(summary("chill").artworkUrls).toEqual([
+      "cover-e",
+      "cover-d",
+      "cover-c",
+      "cover-a",
+    ]);
+  });
+
+  it("records when a tag was created and last added to or removed from a song", () => {
+    const now = jest.spyOn(Date, "now");
+    now.mockReturnValue(1000);
+    const tag = db.createTag("chill");
+    expect(summary("chill").lastUsedAt).toBe(1000);
+
+    now.mockReturnValue(2000);
+    db.setTag(makeTrack("a"), tag.id, true);
+    expect(summary("chill").lastUsedAt).toBe(2000);
+
+    now.mockReturnValue(3000);
+    db.setTag(makeTrack("a"), tag.id, true); // no change
+    expect(summary("chill").lastUsedAt).toBe(2000);
+
+    db.setTag(makeTrack("a"), tag.id, false);
+    expect(summary("chill").lastUsedAt).toBe(3000);
+  });
+
+  it("refreshes and notifies on create, tag, rename and delete", () => {
+    const listener = jest.fn();
+    db.subscribeTagSummaries(listener);
+
+    const tag = db.createTag("chill");
+    db.setTag(makeTrack("a"), tag.id, true);
+    expect(summary("chill").songCount).toBe(1);
+
+    db.updateTag({ ...tag, name: "mellow" });
+    expect(summary("mellow")).toBeDefined();
+
+    db.deleteTag(tag.id);
+    expect(db.getTagSummariesSnapshot()).toEqual([]);
+    expect(listener).toHaveBeenCalledTimes(4);
+  });
+
+  it("returns the same snapshot until something changes", () => {
+    db.createTag("chill");
+    const before = db.getTagSummariesSnapshot();
+
+    expect(db.getTagSummariesSnapshot()).toBe(before);
+    db.createTag("gym");
+    expect(db.getTagSummariesSnapshot()).not.toBe(before);
   });
 });
 
