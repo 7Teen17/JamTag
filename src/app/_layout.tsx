@@ -9,6 +9,8 @@ import { StatusBar } from "expo-status-bar";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import "react-native-reanimated";
 
+import SongTagsSheetProvider from "@/src/components/SongTagsSheet";
+import TagEditSheetProvider from "@/src/components/TagEditSheet";
 import { SpotifyAuthProvider } from "@/src/hooks/auth/SpotifyAuthProvider";
 import { useSpotifyAuth } from "@/src/hooks/auth/useSpotifyAuth";
 import { useColorScheme } from "@/src/hooks/use-color-scheme";
@@ -39,6 +41,7 @@ function AuthStack() {
             title: "JamTag",
           }}
         />
+        <Stack.Screen name="tag/[id]" options={{ headerShown: false }} />
       </Stack.Protected>
       <Stack.Protected guard={status === "signedOut"}>
         <Stack.Screen name="login" options={{ headerShown: false }} />
@@ -80,12 +83,16 @@ export default function RootLayout() {
             <ThemeProvider
               value={colorScheme === "dark" ? DarkTheme : DefaultTheme}
             >
-              <SafeAreaView
-                style={{ flex: 1 }}
-                edges={["top", "left", "right"]}
-              >
-                <AuthStack />
-              </SafeAreaView>
+              <SongTagsSheetProvider>
+                <TagEditSheetProvider>
+                  <SafeAreaView
+                    style={{ flex: 1 }}
+                    edges={["top", "left", "right"]}
+                  >
+                    <AuthStack />
+                  </SafeAreaView>
+                </TagEditSheetProvider>
+              </SongTagsSheetProvider>
               <StatusBar style="auto" />
             </ThemeProvider>
           </BottomSheetModalProvider>

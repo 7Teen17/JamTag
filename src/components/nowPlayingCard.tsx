@@ -11,7 +11,7 @@ import { useSpotifyAuth } from "../hooks/auth/useSpotifyAuth";
 import { useSongTags } from "../hooks/useSongTags";
 import type { PlaybackState } from "../services/music/types";
 import { getVisibleTagCount } from "../utils/getVisibleTagCount";
-import { useBottomSheet } from "./bottomSheetProvider";
+import { useSongTagsSheet } from "./SongTagsSheet";
 import { ThemedText } from "./default/themed-text";
 import Tag from "./tag";
 
@@ -43,7 +43,7 @@ function getNextPlaybackRefreshDelay(playback: PlaybackState | null) {
 export default function NowPlayingCard() {
   const { status, musicService } = useSpotifyAuth();
   const [playback, setPlayback] = useState<PlaybackState | null>(null);
-  const { openSheet } = useBottomSheet();
+  const { openSheet } = useSongTagsSheet();
 
   useEffect(() => {
     if (status !== "signedIn") {

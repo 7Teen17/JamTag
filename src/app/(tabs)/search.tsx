@@ -1,4 +1,4 @@
-import { useBottomSheet } from "@/src/components/bottomSheetProvider";
+import { useSongTagsSheet } from "@/src/components/SongTagsSheet";
 import { ThemedText } from "@/src/components/default/themed-text";
 import Divider from "@/src/components/Divider";
 import HorizontalSongItem from "@/src/components/HorizontalSongItem";
@@ -16,7 +16,7 @@ import {
 
 export default function SearchScreen() {
   const { musicService } = useSpotifyAuth();
-  const { openSheet } = useBottomSheet();
+  const { openSheet } = useSongTagsSheet();
   const [query, setQuery] = useState("");
   const [tracks, setTracks] = useState<MusicTrack[]>([]);
   const [loading, setLoading] = useState(false);

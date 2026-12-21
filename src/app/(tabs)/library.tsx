@@ -1,300 +1,197 @@
 import { ThemedText } from "@/src/components/default/themed-text";
 import Divider from "@/src/components/Divider";
-import LibraryTagSection from "@/src/components/LibraryTagSection";
-import { createTag, deleteTag, tagColors, updateTag } from "@/src/db/db";
-import { useSongTags } from "@/src/hooks/useSongTags";
-import { SongTag } from "@/src/services/music/types";
+import SearchBar from "@/src/components/SearchBar";
+import SegmentedControl from "@/src/components/SegmentedControl";
+import { useTagEditSheet } from "@/src/components/TagEditSheet";
+import TagTile from "@/src/components/TagTile";
+import { useTagSummaries } from "@/src/hooks/useTagSummaries";
+import type { TagSummary } from "@/src/services/music/types";
+import { router } from "expo-router";
 import { Plus } from "lucide-react-native";
-import { useCallback, useRef, useState } from "react";
+import { useState } from "react";
 import {
-  Alert,
-  Modal,
-  Pressable,
-  ScrollView,
+  FlatList,
   StyleSheet,
   TouchableOpacity,
   useWindowDimensions,
   View,
 } from "react-native";
-import { TextInput } from "react-native-gesture-handler";
-import { useReanimatedKeyboardAnimation } from "react-native-keyboard-controller";
-import Animated, {
-  Easing,
-  useAnimatedStyle,
-  useSharedValue,
-  withTiming,
-} from "react-native-reanimated";
-import { scheduleOnRN } from "react-native-worklets";
-import ColorPicker, {
-  ColorFormatsObject,
-  HueSlider,
-  Panel1,
-  Preview,
-  Swatches,
-} from "reanimated-color-picker";
 
-const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
-const modalTiming = { duration: 250, easing: Easing.out(Easing.quad) };
+const SIDE_PADDING = 10;
+const GAP = 10;
+
+type SortMode = "songs" | "name" | "recent";
+
+const SORT_OPTIONS: { value: SortMode; label: string }[] = [
+  { value: "songs", label: "Most songs" },
+  { value: "name", label: "A–Z" },
+  { value: "recent", label: "Recent" },
+];
+
+const byName = (a: TagSummary, b: TagSummary) => a.name.localeCompare(b.name);
+
+const COMPARE: Record<SortMode, (a: TagSummary, b: TagSummary) => number> = {
+  songs: (a, b) => b.songCount - a.songCount || byName(a, b),
+  name: byName,
+  recent: (a, b) => (b.lastUsedAt ?? 0) - (a.lastUsedAt ?? 0) || byName(a, b),
+};
 
 export default function LibraryScreen() {
-  const tags = useSongTags();
-  const [modalOpen, setModalOpen] = useState(false);
-  const [currentTag, setCurrentTag] = useState<SongTag | null>(null);
-  const [currentName, setCurrentName] = useState("");
-  const currentColor = useRef("");
-  const isNewTag = currentTag?.id === -1;
+  const tags = useTagSummaries();
+  const [search, setSearch] = useState("");
+  const [sort, setSort] = useState<SortMode>("songs");
+  const { open: openTagEditor } = useTagEditSheet();
+  const { width } = useWindowDimensions();
+  const tileWidth = (width - SIDE_PADDING * 2 - GAP) / 2;
 
-  const onSelectColor = ({ hex }: ColorFormatsObject) => {
-    currentColor.current = hex;
-  };
+  const query = search.trim().toLowerCase();
+  const visibleTags = tags
+    .filter((tag) => tag.name.includes(query))
+    .sort(COMPARE[sort]);
 
-  const { height } = useReanimatedKeyboardAnimation();
-  const { height: screenHeight } = useWindowDimensions();
-  const modalAnimationValue = useSharedValue(0);
-  const modalStyle = useAnimatedStyle(() => ({
-    transform: [
-      {
-        translateY:
-          // Start below the screen and keep the keyboard offset during the slide.
-          (1 - modalAnimationValue.value) * screenHeight + height.value / 2,
-      },
-    ],
-  }));
-
-  const openModal = useCallback(
-    (tag: SongTag) => {
-      setCurrentTag(tag);
-      setCurrentName(tag.name);
-      currentColor.current = tag.color;
-      modalAnimationValue.set(0);
-      setModalOpen(true);
-    },
-    [modalAnimationValue],
-  );
-
-  const finishClosingModal = useCallback(() => {
-    setCurrentTag(null);
-    setModalOpen(false);
-  }, []);
-  const closeModal = useCallback(() => {
-    modalAnimationValue.set(
-      withTiming(0, modalTiming, (finished) => {
-        if (finished) scheduleOnRN(finishClosingModal);
-      }),
-    );
-  }, [modalAnimationValue, finishClosingModal]);
-
-  const applySettings = useCallback(() => {
-    if (!currentTag) return;
-
-    try {
-      if (currentTag.id === -1) {
-        createTag(currentName, currentColor.current);
-      } else {
-        updateTag({
-          id: currentTag.id,
-          name: currentName,
-          color: currentColor.current,
-        });
-      }
-      closeModal();
-    } catch (error) {
-      Alert.alert(
-        "Couldn't update tag",
-        error instanceof Error ? error.message : "Please try again.",
-      );
-    }
-  }, [currentTag, currentName, closeModal]);
-
-  const confirmDeleteTag = useCallback(() => {
-    if (!currentTag || currentTag.id === -1) return;
-
-    Alert.alert(
-      `Delete “${currentTag.name}”?`,
-      "This removes the tag from all songs. Your songs will stay in your library. This can’t be undone.",
-      [
-        { text: "Cancel", style: "cancel" },
-        {
-          text: "Delete",
-          style: "destructive",
-          onPress: () => {
-            try {
-              deleteTag(currentTag.id);
-              closeModal();
-            } catch (error) {
-              Alert.alert(
-                "Couldn't delete tag",
-                error instanceof Error ? error.message : "Please try again.",
-              );
-            }
-          },
-        },
-      ],
-    );
-  }, [currentTag, closeModal]);
+  function openTag(tag: TagSummary) {
+    router.push({ pathname: "/tag/[id]", params: { id: String(tag.id) } });
+  }
 
   return (
     <>
-      <ThemedText type="title" style={{ fontSize: 40, paddingLeft: 10 }}>
-        • Library
-      </ThemedText>
-      <Divider />
-      <View>
+      <View style={styles.header}>
+        <ThemedText type="title" style={styles.title}>
+          • Library
+        </ThemedText>
         <TouchableOpacity
-          style={styles.createTagButton}
-          onPress={() => openModal({ id: -1, name: "", color: "#3FA46B" })}
+          style={styles.newButton}
+          activeOpacity={0.5}
+          hitSlop={10}
+          accessibilityRole="button"
+          accessibilityLabel="New tag"
+          onPress={() => openTagEditor()}
         >
-          <ThemedText type="subtitle">Create Tag</ThemedText>
-          <Plus color="white" style={{ marginLeft: 3 }} />
+          <Plus color="white" size={28} />
         </TouchableOpacity>
       </View>
-      <ScrollView>
-        {tags.map((tag) => (
-          <LibraryTagSection
-            tag={tag}
-            key={tag.id}
-            tagOnPress={() => openModal(tag)}
-          ></LibraryTagSection>
-        ))}
-        <View style={styles.addMoreContainer}>
-          <ThemedText type="smallText">
-            Newly created tags will show up here
-          </ThemedText>
-        </View>
-      </ScrollView>
+      <Divider />
 
-      <Modal
-        visible={modalOpen}
-        animationType="none"
-        presentationStyle="overFullScreen"
-        onRequestClose={closeModal}
-        transparent
-        onShow={() => {
-          modalAnimationValue.set(withTiming(1, modalTiming));
-        }}
-      >
-        <View style={styles.container}>
-          <AnimatedPressable
-            onPress={closeModal}
-            style={[styles.backdrop, { opacity: modalAnimationValue }]}
+      {tags.length > 0 && (
+        <>
+          <SearchBar
+            accessibilityLabel="Search tags"
+            placeholder="Search Tags"
+            value={search}
+            onChangeText={setSearch}
+            autoCorrect={false}
           />
-          <Animated.View style={[styles.modal, modalStyle]}>
-            <ColorPicker
-              value={currentTag ? currentTag.color : "green"}
-              onChangeJS={onSelectColor}
-              style={styles.colorPicker}
-            >
-              <Preview hideInitialColor />
-              <Panel1 />
-              <HueSlider />
-              <Swatches colors={tagColors} />
-            </ColorPicker>
-            <TextInput
-              style={styles.tagInput}
-              value={currentName}
-              onChangeText={setCurrentName}
-              placeholder="Enter Name..."
-              placeholderTextColor="#7a7a7a"
+          <View style={styles.sortRow}>
+            <ThemedText>Sort</ThemedText>
+            <SegmentedControl
+              options={SORT_OPTIONS}
+              selected={sort}
+              onChange={setSort}
+              accessibilityPrefix="Sort by"
             />
-            {currentTag && !isNewTag && (
-              <TouchableOpacity
-                style={styles.deleteButton}
-                activeOpacity={0.5}
-                onPress={confirmDeleteTag}
-                accessibilityRole="button"
-              >
-                <ThemedText
-                  style={{
-                    textAlign: "center",
-                    color: "#a4463f",
-                    fontFamily: "UrbanistBold",
-                  }}
-                  type="defaultSemiBold"
-                >
-                  Delete Tag
-                </ThemedText>
-              </TouchableOpacity>
-            )}
-            <TouchableOpacity
-              style={styles.applyButton}
-              activeOpacity={0.5}
-              onPress={applySettings}
-            >
-              <ThemedText
-                style={{
-                  textAlign: "center",
-                }}
-                type="subtitle"
-              >
-                {isNewTag ? "Create" : "Apply"}
+          </View>
+        </>
+      )}
+
+      <FlatList
+        data={visibleTags}
+        keyExtractor={(tag) => String(tag.id)}
+        numColumns={2}
+        columnWrapperStyle={styles.column}
+        contentContainerStyle={[
+          styles.grid,
+          visibleTags.length === 0 && styles.emptyGrid,
+        ]}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
+        renderItem={({ item }) => (
+          <TagTile
+            tag={item}
+            width={tileWidth}
+            onPress={() => openTag(item)}
+            onLongPress={() => openTagEditor(item)}
+          />
+        )}
+        ListEmptyComponent={
+          tags.length === 0 ? (
+            <View style={styles.emptyState}>
+              <ThemedText type="subtitle">No tags yet</ThemedText>
+              <ThemedText style={styles.emptyText}>
+                Create a tag here, or tag a song from Home or Search.
               </ThemedText>
-            </TouchableOpacity>
-          </Animated.View>
-        </View>
-      </Modal>
+              <TouchableOpacity
+                style={styles.emptyButton}
+                activeOpacity={0.5}
+                accessibilityRole="button"
+                onPress={() => openTagEditor()}
+              >
+                <ThemedText type="subtitle">New Tag</ThemedText>
+              </TouchableOpacity>
+            </View>
+          ) : (
+            <View style={styles.emptyState}>
+              <ThemedText style={styles.emptyText}>
+                No tags match “{search.trim()}”
+              </ThemedText>
+            </View>
+          )
+        }
+      />
     </>
   );
 }
 
 const styles = StyleSheet.create({
-  text: {
-    color: "white",
-  },
-  container: {
-    flex: 1,
-    justifyContent: "center",
-    alignItems: "center",
-  },
-  backdrop: {
-    ...StyleSheet.absoluteFill,
-    backgroundColor: "rgba(0,0,0,0.6)",
-  },
-  modal: {
-    width: 300,
-    backgroundColor: "white",
-    borderRadius: 25,
-    padding: 20,
-    gap: 12,
-  },
-  colorPicker: {
-    gap: 10,
-  },
-  tagInput: {
-    backgroundColor: "#e5e3e3",
-    minHeight: 50,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    fontFamily: "UrbanistRegular",
-    fontSize: 20,
-    borderRadius: 5,
-  },
-  applyButton: {
-    minHeight: 44,
-    justifyContent: "center",
-    padding: 10,
-    borderRadius: 10,
-    backgroundColor: "#3FA46B",
-  },
-  deleteButton: {
-    justifyContent: "center",
-    padding: 10,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: "#a4463f",
-  },
-  addMoreContainer: {
-    flex: 1,
-    minHeight: 100,
-    justifyContent: "center",
-    alignItems: "center",
-  },
-  createTagButton: {
-    display: "flex",
+  header: {
     flexDirection: "row",
-    backgroundColor: "#3FA46B",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingRight: 16,
+  },
+  title: {
+    fontSize: 40,
+    paddingLeft: 10,
+  },
+  newButton: {
+    padding: 4,
+  },
+  sortRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    paddingHorizontal: SIDE_PADDING,
+    marginTop: 8,
+    marginBottom: 12,
+  },
+  grid: {
+    paddingHorizontal: SIDE_PADDING,
+    paddingBottom: 20,
+    gap: GAP,
+  },
+  emptyGrid: {
+    flexGrow: 1,
+  },
+  column: {
+    gap: GAP,
+  },
+  emptyState: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 10,
+    paddingHorizontal: 30,
+  },
+  emptyText: {
+    color: "#8D8D8D",
+    fontFamily: "UrbanistRegular",
+    fontSize: 16,
+    textAlign: "center",
+  },
+  emptyButton: {
+    marginTop: 6,
+    paddingVertical: 10,
+    paddingHorizontal: 24,
     borderRadius: 10,
-    padding: 8,
-    alignSelf: "flex-end",
-    marginRight: 5,
+    backgroundColor: "#3FA46B",
   },
 });

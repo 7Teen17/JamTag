@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Image, StyleSheet, TouchableOpacity, View } from "react-native";
 import { useSpotifyAuth } from "../hooks/auth/useSpotifyAuth";
 import { DEFAULT_TRACK, MusicTrack } from "../services/music/types";
-import { useBottomSheet } from "./bottomSheetProvider";
+import { useSongTagsSheet } from "./SongTagsSheet";
 import { ThemedText } from "./default/themed-text";
 import Tag from "./tag";
 import { useSongTags } from "../hooks/useSongTags";
@@ -16,7 +16,7 @@ export default function RecentlyTaggedItem({ id }: RecentlyTaggedItemProps) {
   const [track, setTrack] = useState<MusicTrack>(DEFAULT_TRACK);
   const [loading, setLoading] = useState(true);
   const { status, musicService } = useSpotifyAuth();
-  const { openSheet } = useBottomSheet();
+  const { openSheet } = useSongTagsSheet();
 
   useEffect(() => {
     if (status !== "signedIn") {

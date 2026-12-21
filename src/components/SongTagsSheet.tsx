@@ -1,6 +1,4 @@
 import {
-  BottomSheetBackdrop,
-  BottomSheetBackdropProps,
   BottomSheetFooter,
   BottomSheetFooterProps,
   BottomSheetModal,
@@ -23,27 +21,32 @@ import { DEFAULT_TRACK, MusicTrack } from "../services/music/types";
 import Divider from "./Divider";
 import HorizontalSongItem from "./HorizontalSongItem";
 import SearchBar from "./SearchBar";
+import SheetBackdrop from "./SheetBackdrop";
 import { ThemedText } from "./default/themed-text";
 import Tag from "./tag";
 
-type BottomSheetContextValue = {
+type SongTagsSheetContextValue = {
   openSheet: (track: MusicTrack) => void;
   closeSheet: () => void;
 };
 
-const BottomSheetContext = createContext<BottomSheetContextValue | null>(null);
+const SongTagsSheetContext = createContext<SongTagsSheetContextValue | null>(
+  null,
+);
 
-export function useBottomSheet() {
-  const context = useContext(BottomSheetContext);
+export function useSongTagsSheet() {
+  const context = useContext(SongTagsSheetContext);
 
   if (!context) {
-    throw new Error("useBottomSheet must be used inside BottomSheetProvider");
+    throw new Error(
+      "useSongTagsSheet must be used inside SongTagsSheetProvider",
+    );
   }
 
   return context;
 }
 
-export default function BottomSheetProvider({ children }: PropsWithChildren) {
+export default function SongTagsSheetProvider({ children }: PropsWithChildren) {
   const bottomSheetRef = useRef<BottomSheetModal>(null);
   const snapPoints = useMemo(() => ["60%", "90%"], []);
   const [track, setTrack] = useState<MusicTrack>(DEFAULT_TRACK);
@@ -71,7 +74,7 @@ export default function BottomSheetProvider({ children }: PropsWithChildren) {
   );
 
   return (
-    <BottomSheetContext.Provider value={contextValue}>
+    <SongTagsSheetContext.Provider value={contextValue}>
       {children}
 
       <BottomSheetModal
@@ -82,7 +85,7 @@ export default function BottomSheetProvider({ children }: PropsWithChildren) {
         backgroundStyle={{ backgroundColor: "#202020" }}
         handleIndicatorStyle={{ backgroundColor: "#adadad" }}
         footerComponent={(props) => <Footer {...props} onSave={closeSheet} />}
-        backdropComponent={Backdrop}
+        backdropComponent={SheetBackdrop}
         onDismiss={() => setTagSearch("")}
       >
         <BottomSheetView>
@@ -165,7 +168,7 @@ export default function BottomSheetProvider({ children }: PropsWithChildren) {
           </View>
         </BottomSheetView>
       </BottomSheetModal>
-    </BottomSheetContext.Provider>
+    </SongTagsSheetContext.Provider>
   );
 }
 
@@ -185,17 +188,6 @@ function Footer({ animatedFooterPosition, onSave }: FooterProps) {
         <ThemedText type="title">Done</ThemedText>
       </TouchableOpacity>
     </BottomSheetFooter>
-  );
-}
-
-function Backdrop(props: BottomSheetBackdropProps) {
-  return (
-    <BottomSheetBackdrop
-      {...props}
-      appearsOnIndex={0}
-      disappearsOnIndex={-1}
-      opacity={0.75}
-    ></BottomSheetBackdrop>
   );
 }
 
