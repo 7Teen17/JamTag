@@ -2,6 +2,7 @@ import { ThemedText } from "@/src/components/default/themed-text";
 import Divider from "@/src/components/Divider";
 import HorizontalSongItem from "@/src/components/HorizontalSongItem";
 import SearchBar from "@/src/components/SearchBar";
+import SegmentedControl from "@/src/components/SegmentedControl";
 import Tag from "@/src/components/tag";
 import TagFilterHelpModal, {
   HIDE_FILTER_HELP_KEY,
@@ -9,6 +10,7 @@ import TagFilterHelpModal, {
 import { getAllTags, getSongsFromTags } from "@/src/db/db";
 import { useSpotifyAuth } from "@/src/hooks/auth/useSpotifyAuth";
 import type { SongTag } from "@/src/services/music/types";
+import { formatDuration, songCountLabel } from "@/src/utils/format";
 import { useFocusEffect } from "expo-router";
 import Storage from "expo-sqlite/kv-store";
 import { useCallback, useRef, useState } from "react";
@@ -22,6 +24,12 @@ import {
 import { ScrollView } from "react-native-gesture-handler";
 
 let hasShownFilterHelpThisSession = false;
+
+const TAG_MODES = [
+  { value: "any", label: "Include" },
+  { value: "all", label: "Required" },
+  { value: "none", label: "Exclude" },
+] as const;
 
 export default function CreateScreen() {
   const [filterHelpVisible, setFilterHelpVisible] = useState(false);
@@ -99,13 +107,9 @@ export default function CreateScreen() {
       (!tagSearch.trim() ||
         tag.name.toLowerCase().includes(tagSearch.trim().toLowerCase())),
   );
-  const totalMinutes = Math.floor(
-    songs.reduce((total, song) => total + (song.durationMs ?? 0), 0) / 60000,
+  const duration = formatDuration(
+    songs.reduce((total, song) => total + (song.durationMs ?? 0), 0),
   );
-  const duration =
-    totalMinutes >= 60
-      ? `${Math.floor(totalMinutes / 60)} hr ${totalMinutes % 60} min`
-      : `${totalMinutes} min`;
 
   async function listen() {
     if (!musicService || !songs.length || exportInProgressLock.current) return;
@@ -213,31 +217,12 @@ export default function CreateScreen() {
         </ThemedText>
         <View style={styles.addToControl}>
           <ThemedText>Add to</ThemedText>
-          <View style={styles.tagModeToggle}>
-            {(
-              [
-                { mode: "any", label: "Include" },
-                { mode: "all", label: "Required" },
-                { mode: "none", label: "Exclude" },
-              ] as const
-            ).map(({ mode, label }) => (
-              <TouchableOpacity
-                key={mode}
-                accessibilityRole="button"
-                accessibilityLabel={`Add tags to ${label}`}
-                accessibilityState={{ selected: tagMode === mode }}
-                style={[
-                  styles.tagModeButton,
-                  tagMode === mode && styles.tagModeButtonSelected,
-                ]}
-                onPress={() => setTagMode(mode)}
-              >
-                <ThemedText type="tag" style={styles.tagModeText}>
-                  {label}
-                </ThemedText>
-              </TouchableOpacity>
-            ))}
-          </View>
+          <SegmentedControl
+            options={TAG_MODES}
+            selected={tagMode}
+            onChange={setTagMode}
+            accessibilityPrefix="Add tags to"
+          />
         </View>
       </View>
       <ScrollView
@@ -293,7 +278,7 @@ export default function CreateScreen() {
           Your Jam
         </ThemedText>
         <ThemedText style={{ marginTop: 3 }}>
-          {songs.length} {songs.length === 1 ? "Song" : "Songs"} • {duration}
+          {songCountLabel(songs.length)} • {duration}
         </ThemedText>
       </View>
       <ScrollView>
@@ -310,10 +295,7 @@ export default function CreateScreen() {
         disabled={!musicService || !songs.length || isExporting}
         onPress={listen}
       >
-        <ThemedText
-          style={{ textAlign: "center" }}
-          type="subtitle"
-        >
+        <ThemedText style={{ textAlign: "center" }} type="subtitle">
           {isExporting ? "Preparing Jam…" : "Listen"}
         </ThemedText>
       </TouchableOpacity>
@@ -345,24 +327,6 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
-  },
-  tagModeToggle: {
-    flexDirection: "row",
-    backgroundColor: "#272727",
-    borderRadius: 8,
-    padding: 2,
-  },
-  tagModeButton: {
-    minHeight: 26,
-    justifyContent: "center",
-    paddingHorizontal: 8,
-    borderRadius: 5,
-  },
-  tagModeButtonSelected: {
-    backgroundColor: "#3FA46B",
-  },
-  tagModeText: {
-    fontSize: 14,
   },
   tagRow: {
     flexDirection: "row",

@@ -1,7 +1,14 @@
 import { Play, Plus } from "lucide-react-native";
-import { Alert, ScrollView, StyleSheet, TouchableOpacity, View } from "react-native";
+import {
+  Alert,
+  ScrollView,
+  StyleSheet,
+  TouchableOpacity,
+  View,
+} from "react-native";
 import { ThemedText } from "./default/themed-text";
 import Tag from "./tag";
+import { formatDuration, songCountLabel } from "../utils/format";
 
 // Design only: export presets aren't built yet, so this shows placeholder
 // presets and every button just says "coming soon".
@@ -11,7 +18,7 @@ type PresetPreview = {
   name: string;
   tags: { name: string; color: string; excluded?: boolean }[];
   songCount: number;
-  minutes: number;
+  durationMs: number;
 };
 
 const PLACEHOLDER_PRESETS: PresetPreview[] = [
@@ -22,7 +29,7 @@ const PLACEHOLDER_PRESETS: PresetPreview[] = [
       { name: "mellow", color: "#16A34A" },
     ],
     songCount: 24,
-    minutes: 86,
+    durationMs: 86 * 60_000,
   },
   {
     name: "Gym",
@@ -31,24 +38,18 @@ const PLACEHOLDER_PRESETS: PresetPreview[] = [
       { name: "acoustic", color: "#EA580C", excluded: true },
     ],
     songCount: 41,
-    minutes: 138,
+    durationMs: 138 * 60_000,
   },
   {
     name: "Sunday Morning",
     tags: [{ name: "acoustic", color: "#EA580C" }],
     songCount: 12,
-    minutes: 44,
+    durationMs: 44 * 60_000,
   },
 ];
 
 function comingSoon() {
   Alert.alert("Coming soon", "Saving and exporting presets isn't ready yet.");
-}
-
-function formatDuration(minutes: number) {
-  return minutes >= 60
-    ? `${Math.floor(minutes / 60)} hr ${minutes % 60} min`
-    : `${minutes} min`;
 }
 
 export default function PresetsSection() {
@@ -70,14 +71,19 @@ export default function PresetsSection() {
             <View style={styles.tags}>
               {preset.tags.map((tag) =>
                 tag.excluded ? (
-                  <Tag key={tag.name} value={`not ${tag.name}`} color="#3A3A3A" />
+                  <Tag
+                    key={tag.name}
+                    value={`not ${tag.name}`}
+                    color="#3A3A3A"
+                  />
                 ) : (
                   <Tag key={tag.name} value={tag.name} color={tag.color} />
                 ),
               )}
             </View>
             <ThemedText type="smallText" style={styles.meta}>
-              {preset.songCount} songs • {formatDuration(preset.minutes)}
+              {songCountLabel(preset.songCount)} •{" "}
+              {formatDuration(preset.durationMs)}
             </ThemedText>
             <TouchableOpacity
               style={styles.listenButton}
