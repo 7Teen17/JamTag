@@ -69,6 +69,7 @@ function Collage({ urls, size }: { urls: string[]; size: number }) {
     return (
       <Image
         source={{ uri: urls[0] }}
+        cachePolicy="memory-disk"
         style={[styles.collage, { width: size, height: size }]}
       />
     );
@@ -83,6 +84,7 @@ function Collage({ urls, size }: { urls: string[]; size: number }) {
           <Image
             key={index}
             source={{ uri: urls[index] }}
+            cachePolicy="memory-disk"
             style={{ width: cell, height: cell }}
           />
         ) : (
