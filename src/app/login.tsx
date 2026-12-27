@@ -1,6 +1,7 @@
 import { Image } from "expo-image";
 import { Alert, StyleSheet, TouchableHighlight, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { APP_TAGLINE } from "../constants/app";
 import { ThemedText } from "../components/default/themed-text";
 import Tag from "../components/tag";
 import { useSpotifyAuth } from "../hooks/auth/useSpotifyAuth";
@@ -41,9 +42,7 @@ export default function LoginScreen() {
         <ThemedText type="title" style={styles.title}>
           JamTag
         </ThemedText>
-        <ThemedText style={styles.tagline}>
-          Tag songs once, build playlists forever.
-        </ThemedText>
+        <ThemedText style={styles.tagline}>{APP_TAGLINE}</ThemedText>
         <View
           style={styles.sampleTags}
           accessibilityElementsHidden
