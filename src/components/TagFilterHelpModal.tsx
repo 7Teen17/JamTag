@@ -1,3 +1,4 @@
+import { TAG_MODES } from "@/src/constants/tagModes";
 import Storage from "expo-sqlite/kv-store";
 import { useRef, useState } from "react";
 import {
@@ -57,25 +58,15 @@ export default function TagFilterHelpModal({
             <Text style={styles.helpTitle} accessibilityRole="header">
               Build your mix
             </Text>
-            {[
-              [
-                "Include",
-                "Your Jam will include songs from all of these tags.",
-              ],
-              [
-                "Required",
-                "All songs in your Jam must have all of these tags.",
-              ],
-              ["Exclude", "No songs in your Jam will have any of these tags."],
-            ].map(([label, description]) => (
-              <View key={label}>
-                <Text style={styles.helpLabel}>{label}</Text>
-                <Text style={styles.helpDescription}>{description}</Text>
+            {TAG_MODES.map((mode) => (
+              <View key={mode.value}>
+                <Text style={styles.helpLabel}>{mode.label}</Text>
+                <Text style={styles.helpDescription}>{mode.description}</Text>
               </View>
             ))}
             <Text style={styles.helpDescription}>
-              Combine these sections to narrow down your mix. Leave a section
-              empty to skip that filter.
+              Tap a tag to add it, or hold it for Exclude or Require. Leave a
+              filter empty to skip it.
             </Text>
           </NativeScrollView>
           <View style={styles.helpActions}>

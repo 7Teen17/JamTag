@@ -12,6 +12,7 @@ type TagProps = {
   editable?: boolean;
   truncate?: boolean;
   onPress?: () => void;
+  onLongPress?: () => void;
 };
 
 export default function Tag({
@@ -23,6 +24,7 @@ export default function Tag({
   editable,
   truncate = false,
   onPress,
+  onLongPress,
 }: TagProps) {
   const isLarge = type ? type === "large" : false;
   const isExplicit = type === "explicit";
@@ -47,6 +49,7 @@ export default function Tag({
         },
       ]}
       onPress={onPress}
+      onLongPress={onLongPress}
       accessibilityLabel={truncate ? value : undefined}
     >
       <ThemedText

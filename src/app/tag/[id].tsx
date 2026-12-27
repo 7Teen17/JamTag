@@ -10,17 +10,10 @@ import {
 import { useSongsByTag } from "@/src/hooks/useSongsByTag";
 import { useTagSummaries } from "@/src/hooks/useTagSummaries";
 import { formatDuration, songCountLabel } from "@/src/utils/format";
+import { showMenu } from "@/src/utils/showMenu";
 import { router, useLocalSearchParams } from "expo-router";
 import { ChevronLeft, Ellipsis } from "lucide-react-native";
-import {
-  ActionSheetIOS,
-  Alert,
-  FlatList,
-  Platform,
-  StyleSheet,
-  TouchableOpacity,
-  View,
-} from "react-native";
+import { FlatList, StyleSheet, TouchableOpacity, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 export default function TagScreen() {
@@ -36,31 +29,16 @@ export default function TagScreen() {
 
   const goBack = () => router.back();
 
-  function showMenu() {
+  function openMenu() {
     if (!tag) return;
-    const edit = () => openTagEditor(tag, goBack);
-    const remove = () => confirmDeleteTag(tag, goBack);
-
-    if (Platform.OS === "ios") {
-      ActionSheetIOS.showActionSheetWithOptions(
-        {
-          options: ["Edit Tag", "Delete Tag", "Cancel"],
-          destructiveButtonIndex: 1,
-          cancelButtonIndex: 2,
-          userInterfaceStyle: "dark",
-        },
-        (index) => {
-          if (index === 0) edit();
-          if (index === 1) remove();
-        },
-      );
-    } else {
-      Alert.alert(tag.name, undefined, [
-        { text: "Edit Tag", onPress: edit },
-        { text: "Delete Tag", style: "destructive", onPress: remove },
-        { text: "Cancel", style: "cancel" },
-      ]);
-    }
+    showMenu(tag.name, [
+      { label: "Edit Tag", onPress: () => openTagEditor(tag, goBack) },
+      {
+        label: "Delete Tag",
+        destructive: true,
+        onPress: () => confirmDeleteTag(tag, goBack),
+      },
+    ]);
   }
 
   return (
@@ -83,7 +61,7 @@ export default function TagScreen() {
             hitSlop={10}
             accessibilityRole="button"
             accessibilityLabel="Tag options"
-            onPress={showMenu}
+            onPress={openMenu}
           >
             <Ellipsis color="white" size={28} />
           </TouchableOpacity>
