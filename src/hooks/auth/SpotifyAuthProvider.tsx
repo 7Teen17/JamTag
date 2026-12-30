@@ -1,6 +1,7 @@
 import {
   CodeChallengeMethod,
   ResponseType,
+  TokenError,
   TokenResponse,
   exchangeCodeAsync,
   makeRedirectUri,
@@ -151,8 +152,10 @@ export function SpotifyAuthProvider({ children }: { children: ReactNode }) {
     let isActive = true;
 
     async function restoreToken() {
+      let savedToken: TokenResponse | null = null;
+
       try {
-        const savedToken = await loadToken();
+        savedToken = await loadToken();
         const freshToken = savedToken
           ? await getFreshTokenResponse(savedToken)
           : null;
@@ -164,11 +167,15 @@ export function SpotifyAuthProvider({ children }: { children: ReactNode }) {
         if (isActive) {
           setTokenResponse(freshToken);
         }
-      } catch {
-        await deleteToken();
+      } catch (error) {
+        // Only Spotify rejecting the login logs out, not a lost connection.
+        const rejected = error instanceof TokenError;
 
+        if (rejected) {
+          await deleteToken();
+        }
         if (isActive) {
-          setTokenResponse(null);
+          setTokenResponse(rejected ? null : savedToken);
         }
       } finally {
         if (isActive) {
@@ -265,9 +272,12 @@ export function SpotifyAuthProvider({ children }: { children: ReactNode }) {
       }
 
       return freshToken;
-    } catch {
-      await clearToken();
-      return null;
+    } catch (error) {
+      if (error instanceof TokenError) {
+        await clearToken();
+        return null;
+      }
+      return tokenResponse;
     }
   }, [clearToken, tokenResponse]);
 
