@@ -1,7 +1,6 @@
 import { ThemedText } from "@/src/components/default/themed-text";
 import Divider from "@/src/components/Divider";
 import NowPlayingCard from "@/src/components/nowPlayingCard";
-import PresetsSection from "@/src/components/PresetsSection";
 import RecentlyTaggedItem from "@/src/components/recently-tagged-item";
 import { useRecentlyTagged } from "@/src/hooks/useRecentlyTagged";
 import { ScrollView, StyleSheet, View } from "react-native";
@@ -37,7 +36,7 @@ export default function HomeScreen() {
         </ScrollView>
       )}
 
-      <PresetsSection />
+      {/*<PresetsSection />*/}
 
       <View style={styles.nowPlayingContainer}>
         <NowPlayingCard></NowPlayingCard>
