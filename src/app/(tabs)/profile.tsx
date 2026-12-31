@@ -1,14 +1,29 @@
 import { ThemedText } from "@/src/components/default/themed-text";
 import Divider from "@/src/components/Divider";
 import { APP_TAGLINE, FEEDBACK_FORM_URL } from "@/src/constants/app";
-import { getManagedPlaylistId, getSongsFromTags } from "@/src/db/db";
+import {
+  getManagedPlaylistId,
+  getSongsFromTags,
+  replaceLibrary,
+  type LibraryBackup,
+} from "@/src/db/db";
 import { useSpotifyAuth } from "@/src/hooks/auth/useSpotifyAuth";
 import { useTagSummaries } from "@/src/hooks/useTagSummaries";
+import {
+  backUpLibrary,
+  LAST_BACKUP_KEY,
+  pickBackup,
+} from "@/src/services/backup";
 import type { ServiceProfile } from "@/src/services/music/types";
 import { DEFAULT_PROFILE } from "@/src/services/music/types";
-import { songCountLabel } from "@/src/utils/format";
+import {
+  daysAgoLabel,
+  songCountLabel,
+  tagCountLabel,
+} from "@/src/utils/format";
 import Constants from "expo-constants";
 import { useFocusEffect } from "expo-router";
+import Storage from "expo-sqlite/kv-store";
 import { ChevronRight } from "lucide-react-native";
 import { useCallback, useEffect, useState } from "react";
 import {
@@ -25,6 +40,7 @@ export default function ProfileScreen() {
   const [profile, setProfile] = useState<ServiceProfile>(DEFAULT_PROFILE);
   const [imageFailed, setImageFailed] = useState(false);
   const [playlistId, setPlaylistId] = useState<string | null>(null);
+  const [lastBackupAt, setLastBackupAt] = useState<number | null>(null);
   // Tag summaries update whenever a tag or a song's tags change, so the song
   // count below stays current too.
   const tagCount = useTagSummaries().length;
@@ -55,26 +71,89 @@ export default function ProfileScreen() {
     };
   }, [musicService]);
 
-  // Checked on focus, so it appears after the first export on Create.
+  // Checked on focus, so the playlist row appears after the first export on
+  // Create.
   useFocusEffect(
     useCallback(() => {
       let active = true;
 
-      async function loadPlaylistId() {
+      async function loadSaved() {
         try {
-          const id = await getManagedPlaylistId();
-          if (active) setPlaylistId(id);
+          const [id, lastBackup] = await Promise.all([
+            getManagedPlaylistId(),
+            Storage.getItem(LAST_BACKUP_KEY),
+          ]);
+          if (active) {
+            setPlaylistId(id);
+            setLastBackupAt(lastBackup ? Number(lastBackup) : null);
+          }
         } catch (error) {
-          console.warn("Couldn't read the jam playlist ID.", error);
+          console.warn("Couldn't read the jam playlist or last backup.", error);
         }
       }
 
-      void loadPlaylistId();
+      void loadSaved();
       return () => {
         active = false;
       };
     }, []),
   );
+
+  async function backUp() {
+    try {
+      setLastBackupAt(await backUpLibrary());
+    } catch (error) {
+      Alert.alert(
+        "Couldn't back up your tags",
+        error instanceof Error ? error.message : "Please try again.",
+      );
+    }
+  }
+
+  async function restore() {
+    try {
+      const backup = await pickBackup();
+      if (backup) confirmRestore(backup);
+    } catch (error) {
+      Alert.alert(
+        "Couldn't restore this backup",
+        error instanceof Error ? error.message : "Please try again.",
+      );
+    }
+  }
+
+  function confirmRestore(backup: LibraryBackup) {
+    const exportedOn = new Date(backup.exportedAt).toLocaleDateString(
+      undefined,
+      { month: "short", day: "numeric", year: "numeric" },
+    );
+    const backupCounts = `${tagCountLabel(backup.tags.length)} and ${songCountLabel(backup.songs.length)}`;
+
+    Alert.alert(
+      "Replace your tags?",
+      `Backup from ${exportedOn}: ${backupCounts}.\n` +
+        `This replaces the ${tagCountLabel(tagCount)} and ${songCountLabel(songCount)} on this phone.`,
+      [
+        { text: "Cancel", style: "cancel" },
+        { text: "Back Up First", onPress: backUp },
+        {
+          text: "Replace",
+          style: "destructive",
+          onPress: () => {
+            try {
+              replaceLibrary(backup);
+              Alert.alert("Tags restored", `Restored ${backupCounts}.`);
+            } catch (error) {
+              Alert.alert(
+                "Couldn't restore this backup",
+                error instanceof Error ? error.message : "Please try again.",
+              );
+            }
+          },
+        },
+      ],
+    );
+  }
 
   function confirmLogOut() {
     Alert.alert("Log out of Spotify?", "Your tags stay on this phone.", [
@@ -110,8 +189,7 @@ export default function ProfileScreen() {
             </ThemedText>
           </View>
           <ThemedText style={styles.greyText}>
-            {songCountLabel(songCount)} · {tagCount}{" "}
-            {tagCount === 1 ? "tag" : "tags"}
+            {songCountLabel(songCount)} · {tagCountLabel(tagCount)}
           </ThemedText>
         </View>
       </View>
@@ -124,6 +202,16 @@ export default function ProfileScreen() {
           }
         />
       )}
+      <ProfileRow
+        label="Back up tags"
+        detail={
+          lastBackupAt
+            ? `Last backup: ${daysAgoLabel(lastBackupAt)}`
+            : "Never backed up"
+        }
+        onPress={backUp}
+      />
+      <ProfileRow label="Restore from backup" onPress={restore} />
       <ProfileRow
         label="Send feedback"
         onPress={() => Linking.openURL(FEEDBACK_FORM_URL)}
@@ -149,9 +237,11 @@ export default function ProfileScreen() {
 
 function ProfileRow({
   label,
+  detail,
   onPress,
 }: {
   label: string;
+  detail?: string;
   onPress: () => void;
 }) {
   return (
@@ -161,7 +251,10 @@ function ProfileRow({
       accessibilityRole="button"
       onPress={onPress}
     >
-      <ThemedText type="bigText">{label}</ThemedText>
+      <View>
+        <ThemedText type="bigText">{label}</ThemedText>
+        {detail && <ThemedText style={styles.greyText}>{detail}</ThemedText>}
+      </View>
       <ChevronRight color="#8D8D8D" size={22} />
     </TouchableOpacity>
   );

@@ -10,3 +10,15 @@ export function formatDuration(totalMs: number) {
 export function songCountLabel(count: number) {
   return `${count} ${count === 1 ? "song" : "songs"}`;
 }
+
+/** e.g. "1 tag" or "12 tags". */
+export function tagCountLabel(count: number) {
+  return `${count} ${count === 1 ? "tag" : "tags"}`;
+}
+
+/** How long ago a time was, in whole days: "today", "yesterday", "3 days ago". */
+export function daysAgoLabel(time: number) {
+  const days = Math.floor((Date.now() - time) / 86_400_000);
+  if (days <= 0) return "today";
+  return days === 1 ? "yesterday" : `${days} days ago`;
+}

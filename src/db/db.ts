@@ -24,6 +24,7 @@ export function randomTagColor() {
 }
 
 const TAG_ARTWORK_LIMIT = 4;
+const HEX_COLOR = /^#[0-9a-f]{6}$/i;
 
 const songTagSnapshots = new Map<string, SongTag[]>();
 const songTagListeners = new Map<string, Set<() => void>>();
@@ -176,6 +177,22 @@ export function getSongTagsSnapshot(songId: string): SongTag[] {
 function notifySongTagsChanged(songId: string) {
   songTagSnapshots.delete(songId);
   songTagListeners.get(songId)?.forEach((listener) => listener());
+}
+
+/** For changes that touch everything at once, such as restoring a backup. */
+function notifyAllChanged() {
+  songTagSnapshots.clear();
+  songsByTagSnapshots.clear();
+  recentlyTaggedSnapshots.clear();
+  tagSummariesSnapshot = null;
+  songTagListeners.forEach((listeners) =>
+    listeners.forEach((listener) => listener()),
+  );
+  songsByTagListeners.forEach((listeners) =>
+    listeners.forEach((listener) => listener()),
+  );
+  recentlyTaggedListeners.forEach((listener) => listener());
+  tagSummariesListeners.forEach((listener) => listener());
 }
 
 function hasColumn(table: string, column: string) {
@@ -368,7 +385,7 @@ export function createTag(name: string, color?: string): SongTag {
   }
 
   const tagColor = color ?? randomTagColor();
-  if (!/^#[0-9a-f]{6}$/i.test(tagColor)) {
+  if (!HEX_COLOR.test(tagColor)) {
     throw new Error("Tag color must be a six-digit hex color.");
   }
   const insertResult = db.runSync(
@@ -411,7 +428,7 @@ export function updateTag(tag: SongTag): void {
   if (!name) {
     throw new Error("Tag name cannot be empty.");
   }
-  if (!/^#[0-9a-f]{6}$/i.test(tag.color)) {
+  if (!HEX_COLOR.test(tag.color)) {
     throw new Error("Tag color must be a six-digit hex color.");
   }
 
@@ -557,4 +574,152 @@ export function getSongsFromTags(
     ...song,
     isExplicit: Boolean(song.isExplicit),
   }));
+}
+
+// Backups: every tag and tagged song as a JSON file the user keeps. Songs
+// list their tags by name, since tag IDs differ between phones.
+
+/** The backup file's own version. Bump it only when the file's shape changes. */
+export const BACKUP_FORMAT = 1;
+
+export type BackupTag = {
+  name: string;
+  color: string;
+  lastUsedAt: number | null;
+};
+
+export type BackupSong = MusicTrack & {
+  lastTaggedAt: number | null;
+  tags: string[];
+};
+
+export type LibraryBackup = {
+  app: "JamTag";
+  format: number;
+  exportedAt: string;
+  tags: BackupTag[];
+  songs: BackupSong[];
+};
+
+export function exportLibrary(): LibraryBackup {
+  const tags = db.getAllSync<BackupTag>(
+    "SELECT name, color, last_used_at AS lastUsedAt FROM tags ORDER BY name",
+  );
+  const songs = db.getAllSync<MusicTrack & { lastTaggedAt: number | null }>(
+    `SELECT s.id AS providerTrackId, s.provider, s.title, s.artist, s.album,
+       s.artwork_url AS artworkUrl, s.durationMs, s.isrc,
+       s.is_explicit AS isExplicit, s.last_tagged_at AS lastTaggedAt
+     FROM songs AS s
+     WHERE EXISTS (SELECT 1 FROM song_tags AS st WHERE st.song_id = s.id)
+     ORDER BY s.id`,
+  );
+  const songTags = db.getAllSync<{ songId: string; name: string }>(
+    `SELECT st.song_id AS songId, t.name
+     FROM song_tags AS st
+     JOIN tags AS t ON t.id = st.tag_id
+     ORDER BY t.name`,
+  );
+
+  const tagNamesBySong = new Map<string, string[]>();
+  for (const { songId, name } of songTags) {
+    tagNamesBySong.set(songId, [...(tagNamesBySong.get(songId) ?? []), name]);
+  }
+
+  return {
+    app: "JamTag",
+    format: BACKUP_FORMAT,
+    exportedAt: new Date().toISOString(),
+    tags,
+    songs: songs.map((song) => ({
+      ...song,
+      isExplicit: Boolean(song.isExplicit),
+      tags: tagNamesBySong.get(song.providerTrackId) ?? [],
+    })),
+  };
+}
+
+/**
+ * Reads a backup file's text, checking everything before the database is
+ * touched. Throws a message fit to show the user if it isn't a backup this
+ * version can restore. Tags without a name or valid color are skipped, as are
+ * songs without an ID, title or provider, and songs left with no tags. Other
+ * fields are trusted, since JamTag wrote the file.
+ */
+export function parseLibraryBackup(text: string): LibraryBackup {
+  const notABackup = "This file isn't a JamTag backup.";
+  let backup: LibraryBackup;
+  try {
+    backup = JSON.parse(text);
+  } catch {
+    throw new Error(notABackup);
+  }
+  if (
+    backup?.app !== "JamTag" ||
+    typeof backup.format !== "number" ||
+    !Array.isArray(backup.tags) ||
+    !Array.isArray(backup.songs)
+  ) {
+    throw new Error(notABackup);
+  }
+  if (backup.format > BACKUP_FORMAT) {
+    throw new Error(
+      "This backup is from a newer version of JamTag. Update the app to restore it.",
+    );
+  }
+
+  const tags = new Map<string, BackupTag>();
+  for (const tag of backup.tags) {
+    if (typeof tag?.name !== "string" || typeof tag.color !== "string") {
+      continue;
+    }
+    const name = tag.name.trim().toLowerCase();
+    if (!name || tags.has(name) || !HEX_COLOR.test(tag.color)) continue;
+    tags.set(name, { ...tag, name });
+  }
+
+  const songs = new Map<string, BackupSong>();
+  for (const song of backup.songs) {
+    const id = song?.providerTrackId;
+    if (!id || !song.title || songs.has(id) || !Array.isArray(song.tags)) {
+      continue;
+    }
+    if (song.provider !== "spotify" && song.provider !== "appleMusic") continue;
+
+    const songTags = [
+      ...new Set(song.tags.map((name) => String(name).trim().toLowerCase())),
+    ].filter((name) => tags.has(name));
+    if (songTags.length) songs.set(id, { ...song, tags: songTags });
+  }
+
+  return { ...backup, tags: [...tags.values()], songs: [...songs.values()] };
+}
+
+/**
+ * Replaces every tag, song and song tag with the backup's, in one
+ * transaction: if anything fails, nothing changes.
+ */
+export function replaceLibrary(backup: LibraryBackup) {
+  db.withTransactionSync(() => {
+    db.execSync("DELETE FROM song_tags; DELETE FROM tags; DELETE FROM songs;");
+    for (const tag of backup.tags) {
+      db.runSync(
+        "INSERT INTO tags (name, color, last_used_at) VALUES (?, ?, ?)",
+        [tag.name, tag.color, tag.lastUsedAt],
+      );
+    }
+    for (const song of backup.songs) {
+      cacheSong(song);
+      db.runSync("UPDATE songs SET last_tagged_at = ? WHERE id = ?", [
+        song.lastTaggedAt,
+        song.providerTrackId,
+      ]);
+      for (const name of song.tags) {
+        db.runSync(
+          "INSERT INTO song_tags (song_id, tag_id) SELECT ?, id FROM tags WHERE name = ?",
+          [song.providerTrackId, name],
+        );
+      }
+    }
+  });
+  notifyAllChanged();
 }
