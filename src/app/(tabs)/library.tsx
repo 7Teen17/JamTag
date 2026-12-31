@@ -6,6 +6,7 @@ import { useTagEditSheet } from "@/src/components/TagEditSheet";
 import TagTile from "@/src/components/TagTile";
 import { useTagSummaries } from "@/src/hooks/useTagSummaries";
 import type { TagSummary } from "@/src/services/music/types";
+import * as Haptics from "expo-haptics";
 import { router } from "expo-router";
 import { Plus } from "lucide-react-native";
 import { useState } from "react";
@@ -109,7 +110,10 @@ export default function LibraryScreen() {
             tag={item}
             width={tileWidth}
             onPress={() => openTag(item)}
-            onLongPress={() => openTagEditor(item)}
+            onLongPress={() => {
+              void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+              openTagEditor(item);
+            }}
           />
         )}
         ListEmptyComponent={

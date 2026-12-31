@@ -9,9 +9,10 @@ export type MenuOption = {
 /**
  * Shows a list of actions with a Cancel button: an action sheet on iOS, an
  * alert on Android. Android alerts show at most three buttons, Cancel
- * included, so pass no more than two options.
+ * included, so pass no more than two options. Leave out the title when the
+ * options say everything.
  */
-export function showMenu(title: string, options: MenuOption[]) {
+export function showMenu(title: string | undefined, options: MenuOption[]) {
   if (Platform.OS === "ios") {
     ActionSheetIOS.showActionSheetWithOptions(
       {
@@ -26,7 +27,8 @@ export function showMenu(title: string, options: MenuOption[]) {
       (index) => options[index]?.onPress(),
     );
   } else {
-    Alert.alert(title, undefined, [
+    // Android hides an empty title.
+    Alert.alert(title ?? "", undefined, [
       ...options.map((option) => ({
         text: option.label,
         style: option.destructive ? ("destructive" as const) : undefined,

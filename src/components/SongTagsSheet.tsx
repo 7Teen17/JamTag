@@ -4,6 +4,7 @@ import {
   BottomSheetModal,
   BottomSheetView,
 } from "@gorhom/bottom-sheet";
+import * as Haptics from "expo-haptics";
 import {
   createContext,
   useCallback,
@@ -110,6 +111,7 @@ export default function SongTagsSheetProvider({ children }: PropsWithChildren) {
                   type="large"
                   removeable
                   onPress={() => {
+                    void Haptics.selectionAsync();
                     setTag(track, val.id, false);
                   }}
                 />
@@ -147,6 +149,7 @@ export default function SongTagsSheetProvider({ children }: PropsWithChildren) {
                   color={tag.color}
                   addable
                   onPress={() => {
+                    void Haptics.selectionAsync();
                     setTag(track, tag.id, true);
                     setTagSearch("");
                   }}
@@ -158,6 +161,7 @@ export default function SongTagsSheetProvider({ children }: PropsWithChildren) {
                   value={`Click to create '${tagSearch}'`}
                   addable
                   onPress={() => {
+                    void Haptics.selectionAsync();
                     const tag = createTag(tagSearch);
                     setTag(track, tag.id, true);
                     setTagSearch("");

@@ -14,6 +14,7 @@ import { useTagSummaries } from "@/src/hooks/useTagSummaries";
 import type { SongTag } from "@/src/services/music/types";
 import { formatDuration, songCountLabel } from "@/src/utils/format";
 import { showMenu } from "@/src/utils/showMenu";
+import * as Haptics from "expo-haptics";
 import { useFocusEffect } from "expo-router";
 import Storage from "expo-sqlite/kv-store";
 import { Info } from "lucide-react-native";
@@ -143,11 +144,17 @@ export default function CreateScreen() {
     }));
   }
 
+  function clearFilters() {
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    setFilters(NO_FILTERS);
+  }
+
   function chooseFilter(tag: SongTag) {
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     showMenu(
-      tag.name,
+      undefined,
       HOLD_MODES.map((mode) => ({
-        label: mode.label,
+        label: `${mode.label} "${tag.name}"`,
         onPress: () => addTag(mode.value, tag),
       })),
     );
@@ -184,7 +191,7 @@ export default function CreateScreen() {
             hitSlop={10}
             accessibilityRole="button"
             accessibilityLabel="Clear all filters"
-            onPress={() => setFilters(NO_FILTERS)}
+            onPress={clearFilters}
           >
             <ThemedText style={styles.clearText}>Clear</ThemedText>
           </TouchableOpacity>
@@ -231,7 +238,10 @@ export default function CreateScreen() {
               color={tag.color}
               type="large"
               addable
-              onPress={() => addTag("any", tag)}
+              onPress={() => {
+                void Haptics.selectionAsync();
+                addTag("any", tag);
+              }}
               onLongPress={() => chooseFilter(tag)}
             />
           ))
@@ -275,7 +285,7 @@ export default function CreateScreen() {
             style={styles.emptyButton}
             activeOpacity={0.5}
             accessibilityRole="button"
-            onPress={() => setFilters(NO_FILTERS)}
+            onPress={clearFilters}
           >
             <ThemedText type="subtitle">Clear filters</ThemedText>
           </TouchableOpacity>
